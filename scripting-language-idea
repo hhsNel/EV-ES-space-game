@@ -1,0 +1,78 @@
+The files would be structured as such:
+
+
+entity "__pulse_cannon_projectile" {
+	global {
+		entity_type type = ENTITY_PROJECTILE; /* required for entities */
+		projectile_hit_mask hit_mask = PROJECTILE_HM_ENEMY | PROJECTILE_HM_NEUTRAL; /* required for projectiles */
+		unsigned int spawn_velocity = 20; /* optional for projectiles */
+		unsigned int acceleration = 10; /* optional for projectiles */
+		unsigned int drag_coefficient = 5; /* optional for projectiles */
+	}
+	void on_hit(int target_ship) {
+		inflict_damage(target_ship, 15);
+		destroy_entity(this);
+	}
+}
+outfit "Pulse Cannon" {
+	global {
+		outfit_slot slot = OUTFIT_SLOT_WEAPON; /* required for outfits */
+		unsigned int mass = 5; /* required for outfits */
+		unsigned int cost = 4000; /* required for outfits */
+		unsigned int shot_cooldown = 2; /* required for weapons */
+	}
+	local {
+		int energy_per_shot = 10; /* required for weapons */
+		unsigned int heat = 0;
+	}
+	static void set_energy() {
+		if(heat <= 20) energy_per_shot = 10;
+		else if(heat <= 90) energy_per_shot = 10 - (heat - 20)/10; /* from 10 down to 3 */
+		else energy_per_shot = 3 + (heat - 90); /* from 4 up to 17 */
+	}
+	void fire(int ship_id) {
+		if(heat > 100) return;
+		spawn_projectile(this.position, "__pulse_cannon_projectile");
+		heat += 5;
+		set_energy();
+	}
+	void every_3_ticks(int ship_id) {
+		if(heat > 0) --heat;
+		set_energy();
+	}
+}
+
+
+each outfit/entity would need properties defined (either global or local, as with energy_per_shot).
+scripts would be able to influence things happening.
+everything would be compiled to 16-bit bytecode, then executed in a virtual machine.
+supported types:
+	short (aliases: int8_t, char) - 8-bit signed integer
+	unsigned short (aliases: uint8_t, unsigned char) - 8-bit unsigned integer
+	int (aliases: signed, int16_t) - 16-bit signed integer
+	unsigned int (aliases: unsigned, uint16_t) - 16-bit unsigned integer
+	long int (aliases: long, int32_t) - 32-bit signed integer
+	unsigned long int (aliases: unsigned long, uint32_t) - 32-bit unsigned integer
+arrays and pointers supported.
+enums and structs supported.
+functions (globally-callable and static) supported;
+operators:
+	+(arithmetic) -(arithmetic) *(arithmetic) / %
+	== != < > <= >=
+	&(bitwise) | ^ ~ << >>
+	&& || !
+	+(unary) -(unary) ++(pre) ++(post) --(pre) --(post)
+	= += -= *= /= %= &= |= ^= <<= >>=
+	[] *(deref) &(ref) . -> ()(call) , ?: (T)(cast) ()(precedense)
+branching: if/else, switch, for/while/do-while, function call, goto
+big endian? little endian? TODO
+address space (one per "thing", not per file, so there would be one for "__pulse_cannon_projectile" and a completely different one for "Pulse Cannon"):
+	[00000000] locals - growing upwards, preserved across calls, loaded from file
+	[3fffffff] locals
+	[40000000] stack
+	[7fffffff] stack - growing downwards, preserved across calls only by technicality (unassigned read still UB)
+	[80000000] WRX section - place to put additional data, executable, preserved across calls, loaded from file
+	[bfffffff] RWX section
+	[c0000000] RX section (code)
+	[ffffffff] RX section (code) - loaded from file
+
